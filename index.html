@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>10 päivän sääennuste – Katajanokka & Sammatti</title>
+  <title>10 päivän sääennuste – Etelä-Haaga</title>
   <style>
     :root {
       --bg: #f3f5f8;
@@ -417,14 +417,14 @@
     <header>
       <div>
         <h1>10 päivän sääennuste</h1>
-        <p class="subtitle">Katajanokka (Helsinki) &amp; Myllykylä (Sammatti) · Klikkaa päivää nähdäksesi tuntiennusteen</p>
+        <p class="subtitle">Etelä-Haaga (Helsinki) · Klikkaa päivää nähdäksesi tuntiennusteen</p>
       </div>
       <div class="controls">
-        <div class="stat-badge coldest-badge" id="sammatti-min-badge" title="Alin lämpötila Sammatin 10 päivän ennusteessa">
-          <span>❄️ Sammatti 10 vrk alin:</span>
+        <div class="stat-badge coldest-badge" id="haaga-min-badge" title="Alin lämpötila Etelä-Haagan 10 päivän ennusteessa">
+          <span>❄️ Etelä-Haaga 10 vrk alin:</span>
           <span class="stat-val">--°</span>
         </div>
-        <div class="stat-badge precip-badge" id="sammatti-precip-badge" title="Suurin vuorokausisademäärä Sammatin 10 päivän ennusteessa">
+        <div class="stat-badge precip-badge" id="haaga-precip-badge" title="Suurin vuorokausisademäärä Etelä-Haagan 10 päivän ennusteessa">
           <span>💧 Suurin sade:</span>
           <span class="stat-val">-- mm</span>
         </div>
@@ -434,18 +434,10 @@
     </header>
 
     <main class="grid" id="weather-grid">
-      <section class="card" id="card-katajanokka">
+      <section class="card" id="card-etela-haaga">
         <div class="card-header">
-          <h2>Katajanokka, Helsinki</h2>
-          <span class="coords">60.167°N, 24.968°E</span>
-        </div>
-        <div class="status">Ladataan ennustetta...</div>
-      </section>
-
-      <section class="card" id="card-sammatti">
-        <div class="card-header">
-          <h2>Myllykylä, Sammatti</h2>
-          <span class="coords">60.334°N, 23.785°E</span>
+          <h2>Etelä-Haaga, Helsinki</h2>
+          <span class="coords">60.217°N, 24.896°E</span>
         </div>
         <div class="status">Ladataan ennustetta...</div>
       </section>
@@ -459,16 +451,10 @@
   <script>
     const LOCATIONS = [
       {
-        id: "card-katajanokka",
-        name: "Katajanokka, Helsinki",
-        lat: 60.167,
-        lon: 24.968
-      },
-      {
-        id: "card-sammatti",
-        name: "Myllykylä, Sammatti",
-        lat: 60.334,
-        lon: 23.785
+        id: "card-etela-haaga",
+        name: "Etelä-Haaga, Helsinki",
+        lat: 60.217,
+        lon: 24.896
       }
     ];
 
@@ -546,8 +532,8 @@
       rowEl.setAttribute("aria-expanded", isOpen);
     }
 
-    function updateSammattiBadges(daily) {
-      const minBadgeEl = document.getElementById("sammatti-min-badge");
+    function updateHaagaBadges(daily) {
+      const minBadgeEl = document.getElementById("haaga-min-badge");
       if (minBadgeEl && daily.temperature_2m_min && daily.temperature_2m_min.length > 0) {
         let minTemp = daily.temperature_2m_min[0];
         let minIdx = 0;
@@ -564,13 +550,13 @@
         const tempClass = minTemp > 0 ? "above-zero" : "below-zero";
 
         minBadgeEl.innerHTML = `
-          <span>❄️ Sammatti 10 vrk alin:</span>
+          <span>❄️ Etelä-Haaga 10 vrk alin:</span>
           <span class="stat-val ${tempClass}">${formatTemp(minTemp)}</span>
           <span class="stat-day">(${dayText})</span>
         `;
       }
 
-      const precipBadgeEl = document.getElementById("sammatti-precip-badge");
+      const precipBadgeEl = document.getElementById("haaga-precip-badge");
       if (precipBadgeEl && daily.precipitation_sum && daily.precipitation_sum.length > 0) {
         let maxPrecip = daily.precipitation_sum[0];
         let maxIdx = 0;
@@ -605,8 +591,8 @@
         const data = await response.json();
         const hourlyByDate = groupHourlyByDate(data.hourly);
 
-        if (loc.id === "card-sammatti") {
-          updateSammattiBadges(data.daily);
+        if (loc.id === "card-etela-haaga") {
+          updateHaagaBadges(data.daily);
         }
 
         renderForecast(card, loc, data.daily, hourlyByDate);
@@ -660,67 +646,4 @@
       for (let i = 0; i < daily.time.length; i++) {
         const dateStr = daily.time[i];
         const dateInfo = formatDateFi(dateStr, i);
-        const weather = getWeatherInfo(daily.weather_code[i]);
-        const maxTemp = daily.temperature_2m_max[i];
-        const minTemp = daily.temperature_2m_min[i];
-        const precip = daily.precipitation_sum[i].toFixed(1).replace(".", ",");
-        const wind = Math.round(daily.wind_speed_10m_max[i]);
-        const tempClass = maxTemp > 0 ? "above-zero" : "below-zero";
-        const hours = hourlyByDate[dateStr] || [];
-
-        daysHtml += `
-          <div class="day-wrapper">
-            <div class="day-row" onclick="toggleDay(this)" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();toggleDay(this);}" role="button" tabindex="0" aria-expanded="false">
-              <div>
-                <span class="day-name">${dateInfo.label}</span>
-                <span class="day-date">${dateInfo.sub}</span>
-              </div>
-              <div class="weather-info" title="${weather.text}">
-                <span class="weather-icon">${weather.icon}</span>
-                <span class="weather-desc">${weather.text}</span>
-              </div>
-              <div class="temps">
-                <span class="temp-max ${tempClass}">${formatTemp(maxTemp)}</span>
-                <span class="temp-min">/ ${formatTemp(minTemp)}</span>
-              </div>
-              <div class="details">
-                <span>💧 ${precip} mm</span>
-                <span>💨 ${wind} m/s</span>
-              </div>
-              <span class="chevron">▼</span>
-            </div>
-            <div class="hourly-panel">
-              ${renderHourlyRows(hours, i === 0)}
-            </div>
-          </div>
-        `;
-      }
-
-      card.innerHTML = `
-        <div class="card-header">
-          <h2>${loc.name}</h2>
-          <span class="coords">${loc.lat.toFixed(3)}°N, ${loc.lon.toFixed(3)}°E</span>
-        </div>
-        <div class="forecast-list">
-          ${daysHtml}
-        </div>
-      `;
-    }
-
-    async function loadAllWeather() {
-      const btn = document.getElementById("refresh-btn");
-      const updatedEl = document.getElementById("updated-time");
-      btn.disabled = true;
-
-      await Promise.all(LOCATIONS.map(fetchLocationWeather));
-
-      const now = new Date();
-      const timeStr = now.toLocaleTimeString("fi-FI", { hour: "2-digit", minute: "2-digit" });
-      updatedEl.textContent = `Päivitetty klo ${timeStr}`;
-      btn.disabled = false;
-    }
-
-    loadAllWeather();
-  </script>
-</body>
-</html>
+        const weather = getWeatherInfo
