@@ -494,9 +494,23 @@
       return map[code] || { icon: "🌡️", text: "Vaihtelevaa" };
     }
 
+    function isValidNum(val) {
+      return typeof val === "number" && !Number.isNaN(val);
+    }
+
     function formatTemp(value) {
+      if (!isValidNum(value)) return "--°";
       const rounded = Math.round(value);
       return (rounded === 0 ? 0 : rounded) + "°";
+    }
+
+    function formatPrecip(value) {
+      const safeVal = isValidNum(value) ? value : 0;
+      return safeVal.toFixed(1).replace(".", ",");
+    }
+
+    function formatWind(value) {
+      return isValidNum(value) ? String(Math.round(value)) : "--";
     }
 
     function formatDateFi(dateStr, index) {
@@ -512,15 +526,17 @@
 
     function groupHourlyByDate(hourly) {
       const grouped = {};
+      if (!hourly || !Array.isArray(hourly.time)) return grouped;
+
       for (let i = 0; i < hourly.time.length; i++) {
         const [datePart, timePart] = hourly.time[i].split("T");
         if (!grouped[datePart]) grouped[datePart] = [];
         grouped[datePart].push({
           time: timePart,
-          temp: hourly.temperature_2m[i],
-          code: hourly.weather_code[i],
-          precip: hourly.precipitation[i],
-          wind: hourly.wind_speed_10m[i]
+          temp: hourly.temperature_2m?.[i],
+          code: hourly.weather_code?.[i],
+          precip: hourly.precipitation?.[i],
+          wind: hourly.wind_speed_10m?.[i]
         });
       }
       return grouped;
@@ -533,51 +549,58 @@
     }
 
     function updateHaagaBadges(daily) {
-      const minBadgeEl = document.getElementById("haaga-min-badge");
-      if (minBadgeEl && daily.temperature_2m_min && daily.temperature_2m_min.length > 0) {
-        let minTemp = daily.temperature_2m_min[0];
-        let minIdx = 0;
+      if (!daily || !Array.isArray(daily.time) || daily.time.length === 0) return;
 
-        for (let i = 1; i < daily.temperature_2m_min.length; i++) {
-          if (daily.temperature_2m_min[i] < minTemp) {
-            minTemp = daily.temperature_2m_min[i];
+      const minBadgeEl = document.getElementById("haaga-min-badge");
+      if (minBadgeEl && Array.isArray(daily.temperature_2m_min)) {
+        let minTemp = null;
+        let minIdx = -1;
+
+        for (let i = 0; i < daily.temperature_2m_min.length; i++) {
+          const t = daily.temperature_2m_min[i];
+          if (isValidNum(t) && (minTemp === null || t < minTemp)) {
+            minTemp = t;
             minIdx = i;
           }
         }
 
-        const dateInfo = formatDateFi(daily.time[minIdx], minIdx);
-        const dayText = minIdx <= 1 ? dateInfo.label.toLowerCase() : `${dateInfo.label} ${dateInfo.sub}`;
-        const tempClass = minTemp > 0 ? "above-zero" : "below-zero";
+        if (minIdx !== -1) {
+          const dateInfo = formatDateFi(daily.time[minIdx], minIdx);
+          const dayText = minIdx <= 1 ? dateInfo.label.toLowerCase() : `${dateInfo.label} ${dateInfo.sub}`;
+          const tempClass = minTemp > 0 ? "above-zero" : "below-zero";
 
-        minBadgeEl.innerHTML = `
-          <span>❄️ Etelä-Haaga 10 vrk alin:</span>
-          <span class="stat-val ${tempClass}">${formatTemp(minTemp)}</span>
-          <span class="stat-day">(${dayText})</span>
-        `;
+          minBadgeEl.innerHTML = `
+            <span>❄️ Etelä-Haaga 10 vrk alin:</span>
+            <span class="stat-val ${tempClass}">${formatTemp(minTemp)}</span>
+            <span class="stat-day">(${dayText})</span>
+          `;
+        }
       }
 
       const precipBadgeEl = document.getElementById("haaga-precip-badge");
-      if (precipBadgeEl && daily.precipitation_sum && daily.precipitation_sum.length > 0) {
-        let maxPrecip = daily.precipitation_sum[0];
-        let maxIdx = 0;
+      if (precipBadgeEl && Array.isArray(daily.precipitation_sum)) {
+        let maxPrecip = null;
+        let maxIdx = -1;
 
-        for (let i = 1; i < daily.precipitation_sum.length; i++) {
-          if (daily.precipitation_sum[i] > maxPrecip) {
-            maxPrecip = daily.precipitation_sum[i];
+        for (let i = 0; i < daily.precipitation_sum.length; i++) {
+          const p = daily.precipitation_sum[i];
+          if (isValidNum(p) && (maxPrecip === null || p > maxPrecip)) {
+            maxPrecip = p;
             maxIdx = i;
           }
         }
 
-        const dateInfo = formatDateFi(daily.time[maxIdx], maxIdx);
-        const dayText = maxIdx <= 1 ? dateInfo.label.toLowerCase() : `${dateInfo.label} ${dateInfo.sub}`;
-        const precipFormatted = maxPrecip.toFixed(1).replace(".", ",");
-        const rainClass = maxPrecip > 0 ? "has-rain" : "";
+        if (maxIdx !== -1) {
+          const dateInfo = formatDateFi(daily.time[maxIdx], maxIdx);
+          const dayText = maxIdx <= 1 ? dateInfo.label.toLowerCase() : `${dateInfo.label} ${dateInfo.sub}`;
+          const rainClass = maxPrecip > 0 ? "has-rain" : "";
 
-        precipBadgeEl.innerHTML = `
-          <span>💧 Suurin sade:</span>
-          <span class="stat-val ${rainClass}">${precipFormatted} mm</span>
-          <span class="stat-day">(${dayText})</span>
-        `;
+          precipBadgeEl.innerHTML = `
+            <span>💧 Suurin sade:</span>
+            <span class="stat-val ${rainClass}">${formatPrecip(maxPrecip)} mm</span>
+            <span class="stat-day">(${dayText})</span>
+          `;
+        }
       }
     }
 
@@ -586,9 +609,15 @@
       const url = `https://api.open-meteo.com/v1/forecast?latitude=${loc.lat}&longitude=${loc.lon}&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum,wind_speed_10m_max&hourly=temperature_2m,weather_code,precipitation,wind_speed_10m&wind_speed_unit=ms&timezone=Europe%2FHelsinki&forecast_days=10`;
 
       try {
-        const response = await fetch(url);
-        if (!response.ok) throw new Error("Verkkovirhe");
+        const response = await fetch(url, { cache: "no-store" });
+        if (!response.ok) {
+          throw new Error(`HTTP ${response.status}`);
+        }
         const data = await response.json();
+        if (!data.daily || !Array.isArray(data.daily.time)) {
+          throw new Error("Virheellinen ennustemuoto");
+        }
+
         const hourlyByDate = groupHourlyByDate(data.hourly);
 
         if (loc.id === "card-etela-haaga") {
@@ -597,12 +626,13 @@
 
         renderForecast(card, loc, data.daily, hourlyByDate);
       } catch (err) {
+        console.error("Säähaku epäonnistui:", err);
         card.innerHTML = `
           <div class="card-header">
             <h2>${loc.name}</h2>
             <span class="coords">${loc.lat.toFixed(3)}°N, ${loc.lon.toFixed(3)}°E</span>
           </div>
-          <div class="status error">Säätietojen haku epäonnistui. Tarkista verkkoyhteys ja yritä uudelleen.</div>
+          <div class="status error">Säätietojen haku epäonnistui (${err.message}). Tarkista verkkoyhteys ja yritä uudelleen.</div>
         `;
       }
     }
@@ -619,9 +649,7 @@
 
       return visibleHours.map(h => {
         const weather = getWeatherInfo(h.code);
-        const tempClass = h.temp > 0 ? "above-zero" : "below-zero";
-        const precip = (h.precip ?? 0).toFixed(1).replace(".", ",");
-        const wind = Math.round(h.wind ?? 0);
+        const tempClass = isValidNum(h.temp) ? (h.temp > 0 ? "above-zero" : "below-zero") : "";
 
         return `
           <div class="hourly-row">
@@ -632,8 +660,8 @@
             </div>
             <span class="hourly-temp ${tempClass}">${formatTemp(h.temp)}</span>
             <div class="hourly-meta">
-              <span>💧 ${precip} mm</span>
-              <span>💨 ${wind} m/s</span>
+              <span>💧 ${formatPrecip(h.precip)} mm</span>
+              <span>💨 ${formatWind(h.wind)} m/s</span>
             </div>
           </div>
         `;
@@ -646,4 +674,67 @@
       for (let i = 0; i < daily.time.length; i++) {
         const dateStr = daily.time[i];
         const dateInfo = formatDateFi(dateStr, i);
-        const weather = getWeatherInfo
+        const weather = getWeatherInfo(daily.weather_code?.[i]);
+        const maxTemp = daily.temperature_2m_max?.[i];
+        const minTemp = daily.temperature_2m_min?.[i];
+        const precip = formatPrecip(daily.precipitation_sum?.[i]);
+        const wind = formatWind(daily.wind_speed_10m_max?.[i]);
+        const tempClass = isValidNum(maxTemp) ? (maxTemp > 0 ? "above-zero" : "below-zero") : "";
+        const hours = hourlyByDate[dateStr] || [];
+
+        daysHtml += `
+          <div class="day-wrapper">
+            <div class="day-row" onclick="toggleDay(this)" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();toggleDay(this);}" role="button" tabindex="0" aria-expanded="false">
+              <div>
+                <span class="day-name">${dateInfo.label}</span>
+                <span class="day-date">${dateInfo.sub}</span>
+              </div>
+              <div class="weather-info" title="${weather.text}">
+                <span class="weather-icon">${weather.icon}</span>
+                <span class="weather-desc">${weather.text}</span>
+              </div>
+              <div class="temps">
+                <span class="temp-max ${tempClass}">${formatTemp(maxTemp)}</span>
+                <span class="temp-min">/ ${formatTemp(minTemp)}</span>
+              </div>
+              <div class="details">
+                <span>💧 ${precip} mm</span>
+                <span>💨 ${wind} m/s</span>
+              </div>
+              <span class="chevron">▼</span>
+            </div>
+            <div class="hourly-panel">
+              ${renderHourlyRows(hours, i === 0)}
+            </div>
+          </div>
+        `;
+      }
+
+      card.innerHTML = `
+        <div class="card-header">
+          <h2>${loc.name}</h2>
+          <span class="coords">${loc.lat.toFixed(3)}°N, ${loc.lon.toFixed(3)}°E</span>
+        </div>
+        <div class="forecast-list">
+          ${daysHtml}
+        </div>
+      `;
+    }
+
+    async function loadAllWeather() {
+      const btn = document.getElementById("refresh-btn");
+      const updatedEl = document.getElementById("updated-time");
+      btn.disabled = true;
+
+      await Promise.all(LOCATIONS.map(fetchLocationWeather));
+
+      const now = new Date();
+      const timeStr = now.toLocaleTimeString("fi-FI", { hour: "2-digit", minute: "2-digit" });
+      updatedEl.textContent = `Päivitetty klo ${timeStr}`;
+      btn.disabled = false;
+    }
+
+    loadAllWeather();
+  </script>
+</body>
+</html>
